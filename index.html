@@ -408,6 +408,7 @@
 
         #url-input {
             flex: 1 1 auto;
+            min-width: 0;
             background: transparent;
             border: none;
             outline: none;
@@ -1404,16 +1405,16 @@
             }
 
             #tabbar {
-                height: 36px;
-                max-height: 36px;
-                padding: 0 4px 0 calc(34px + env(safe-area-inset-left));
+                height: 34px;
+                max-height: 34px;
+                padding: 0 4px 0 calc(32px + env(safe-area-inset-left));
             }
 
             #collapse-btn {
-                top: 4px;
+                top: 3px;
                 left: calc(4px + env(safe-area-inset-left));
-                width: 26px;
-                height: 26px;
+                width: 24px;
+                height: 24px;
                 transform: none;
             }
 
@@ -1430,7 +1431,7 @@
                 min-width: 88px;
                 width: auto;
                 flex: 1 1 88px;
-                height: 30px;
+                height: 28px;
                 gap: 5px;
                 padding: 0 7px;
                 border-radius: 8px 8px 0 0;
@@ -1482,25 +1483,28 @@
             }
 
             #navbar {
-                height: 44px;
+                height: 40px;
                 padding: 0 calc(6px + env(safe-area-inset-right)) 0 calc(6px + env(safe-area-inset-left));
-                gap: 1px;
+                gap: 2px;
             }
 
             .nav-btn {
-                width: 34px;
-                height: 34px;
+                width: 32px;
+                height: 32px;
             }
 
             .nav-btn img {
-                width: 19px;
-                height: 19px;
+                width: 18px;
+                height: 18px;
             }
 
+            /* A pill rather than a bar stretched edge to edge: the same input,
+               but it reads as the one thing on the row instead of a runway. */
             #urlbar {
-                height: 32px;
-                margin: 0 3px;
-                border-radius: 14px;
+                height: 30px;
+                margin: 0 5px;
+                padding: 0 5px;
+                border-radius: 999px;
             }
 
             #url-input {
@@ -1530,12 +1534,12 @@
             }
 
             #bookmarksbar {
-                height: 30px;
+                height: 28px;
                 padding: 0 calc(6px + env(safe-area-inset-left));
             }
 
             .bm {
-                height: 24px;
+                height: 22px;
                 gap: 5px;
                 padding: 0 6px;
                 font-size: 11px;
@@ -1550,7 +1554,7 @@
 
             .newtab {
                 --nt: clamp(30px, min(9vw, 4.2vh), 48px);
-                padding: 28px 18px calc(84px + env(safe-area-inset-bottom));
+                padding: 22px 18px calc(84px + env(safe-area-inset-bottom));
             }
 
             .newtab .nt-input {
@@ -1641,6 +1645,14 @@
 
             .noproxy {
                 padding: 32px 18px calc(84px + env(safe-area-inset-bottom));
+            }
+        }
+
+        @media (max-width: 430px) {
+            /* The address bar gets the room instead: on a phone forward is
+               almost never reached for, and nothing else can give way. */
+            #btn-forward {
+                display: none;
             }
         }
 
@@ -2163,6 +2175,12 @@ void main() {
             '<path d="M7.5 4.5v15M16.5 4.5v15M2.5 9.5h5M2.5 14.5h5M16.5 9.5h5M16.5 14.5h5"/>' +
             '</svg>'
         );
+        const CHAT_ICON = 'data:image/svg+xml,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#e8e8e8" ' +
+            'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>' +
+            '</svg>'
+        );
         const SITE_ICON = 'data:image/png;base64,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';
 
         // Internal page, shown in the URL bar and accepted as a typed address.
@@ -2184,6 +2202,21 @@ void main() {
             },
         };
         const WEBPAGE_RE = new RegExp('^knoiren://(' + Object.keys(WEBPAGES).join('|') + ')/?$', 'i');
+
+        // The network this copy was served from. Both domains serve the same
+        // browser but keep their own games and video sites, so the start page
+        // sends you to the one belonging to the domain you opened.
+        const NETWORK = (function () {
+            let host = '';
+            try { host = new URL(PX.origin).hostname; } catch (e) { }
+            host = (host || location.hostname || '').toLowerCase();
+            return /(^|\.)benlaunches\.icu$/.test(host) ? 'benlaunches' : 'mathclass';
+        })();
+        const NET_SITES = NETWORK === 'benlaunches'
+            ? { games: 'https://poly2.benlaunches.icu/', movies: 'https://watch.benlaunches.icu/' }
+            : { games: 'https://mathclass.uk/', movies: 'https://videos.mathclass.uk/' };
+        // Chat lives on one domain for both networks.
+        const CHAT_SITE = 'https://chat.mathclass.uk/';
 
         // The brand mark: an amber M on near-black, drawn as SVG so it stays
         // sharp in the tab strip and as the page icon.
@@ -2500,6 +2533,11 @@ void main() {
         const tabsEl = document.getElementById('tabs');
         const contentEl = document.getElementById('content');
         const urlInput = document.getElementById('url-input');
+        // A phone has no room for the long placeholder, so it says the same
+        // thing in fewer words; what you type works the same either way.
+        if (window.matchMedia('(max-width: 720px)').matches) {
+            urlInput.placeholder = 'Search or enter URL';
+        }
 
         let tabs = [];
         let activeId = null;
@@ -3053,14 +3091,16 @@ void main() {
             search.append(group, suggest);
             attachSuggestions(input, suggest, (val) => navigateTab(tab, val));
 
-            // Games and Music are pages of their own, written into a frame.
-            // Movies is an ordinary site, so its pill navigates the tab.
+            // Games, Movies and Chat are sites of this network, so each pill
+            // navigates the tab; Music is still a page of its own, written into
+            // a frame.
             const links = document.createElement('div');
             links.className = 'nt-links';
             [
-                { key: 'games', title: 'Games', icon: GAMES_ICON },
+                { url: NET_SITES.games, title: 'Games', icon: GAMES_ICON },
                 { key: 'music', title: 'Music', icon: MUSIC_ICON },
-                { url: 'https://flystream.net/', title: 'Movies', icon: MOVIES_ICON },
+                { url: NET_SITES.movies, title: 'Movies', icon: MOVIES_ICON },
+                { url: CHAT_SITE, title: 'Chat', icon: CHAT_ICON },
             ].forEach(item => {
                 const pill = document.createElement('button');
                 pill.type = 'button';
@@ -3072,8 +3112,8 @@ void main() {
                 label.textContent = item.title;
                 pill.append(img, label);
                 pill.addEventListener('click', () => {
-                    if (item.key) openWebpage(item.key);
-                    else navigateTab(tab, item.url);
+                    if (item.url) navigateTab(tab, item.url);
+                    else openWebpage(item.key);
                 });
                 links.appendChild(pill);
             });
@@ -4020,13 +4060,28 @@ void main() {
                 { label: 'New folder', action: ctxNewFolder },
                 { label: 'Bookmark this page', action: ctxBookmarkPage },
                 { sep: true },
-                { label: 'Cut', action: ctxCut, disabled: !ctxTarget },
-                { label: 'Copy', action: ctxCopy, disabled: !ctxTarget },
                 { label: 'Paste', action: ctxPaste },
             ];
             if (ctxTarget) {
+                const isLink = ctxTarget.type === 'bookmark' && !isBookmarklet(ctxTarget);
                 items.push({ sep: true });
+                if (isLink) {
+                    // Every action a bookmark needs is in the menu, so it is
+                    // all reachable by long-press on a phone, where there is no
+                    // drag to reorder and no second mouse button.
+                    items.push({ label: 'Open in new tab', action: ctxOpenInNewTab });
+                    items.push({ label: 'Copy link', action: ctxCopyLink });
+                }
+                if (ctxTarget.type === 'folder') {
+                    items.push({ label: 'New folder inside', action: ctxNewSubfolder });
+                }
                 items.push({ label: 'Edit…', action: ctxEdit });
+                items.push({ label: 'Duplicate', action: ctxDuplicate });
+                items.push({ label: 'Move up', action: () => ctxMove(-1), disabled: !canMove(-1) });
+                items.push({ label: 'Move down', action: () => ctxMove(1), disabled: !canMove(1) });
+                items.push({ sep: true });
+                items.push({ label: 'Cut', action: ctxCut });
+                items.push({ label: 'Copy', action: ctxCopy });
                 items.push({ label: 'Delete', action: ctxDelete });
             }
             showCtxMenu(x, y, items);
@@ -4299,6 +4354,69 @@ void main() {
             const loc = locate(ctxTarget.id);
             if (!loc) return;
             loc.arr.splice(loc.index, 1);
+            saveBookmarks();
+            renderBookmarks();
+        }
+
+        function ctxOpenInNewTab() {
+            if (!ctxTarget || ctxTarget.type !== 'bookmark') return;
+            createTab({ url: ctxTarget.url });
+        }
+
+        async function ctxCopyLink() {
+            if (!ctxTarget || ctxTarget.type !== 'bookmark') return;
+            try {
+                await navigator.clipboard.writeText(ctxTarget.url);
+            } catch (e) {
+                // No clipboard permission: keep the copy where Paste reads it.
+                bmClipboard = { node: cloneNode(ctxTarget) };
+            }
+        }
+
+        async function ctxNewSubfolder() {
+            if (!ctxTarget || ctxTarget.type !== 'folder') return;
+            const folder = ctxTarget;
+            const res = await showModal({
+                title: 'New folder',
+                fields: [{ key: 'title', label: 'Name', value: '' }]
+            });
+            if (!res) return;
+            folder.children = folder.children || [];
+            folder.children.push({ id: newId(), type: 'folder', title: res.title || 'New folder', children: [] });
+            saveBookmarks();
+            renderBookmarks();
+        }
+
+        function ctxDuplicate() {
+            if (!ctxTarget) return;
+            const loc = locate(ctxTarget.id);
+            if (!loc) return;
+            const copy = cloneNode(loc.node);
+            reassignIds(copy);
+            copy.title = (copy.title || (copy.type === 'folder' ? 'Folder' : 'Bookmark')) + ' copy';
+            loc.arr.splice(loc.index + 1, 0, copy);
+            saveBookmarks();
+            renderBookmarks();
+        }
+
+        // Whether a node has a neighbour to swap with, in its own list: the bar
+        // or a folder's children. Nothing moves between folders.
+        function canMove(dir) {
+            if (!ctxTarget) return false;
+            const loc = locate(ctxTarget.id);
+            if (!loc) return false;
+            const to = loc.index + dir;
+            return to >= 0 && to < loc.arr.length;
+        }
+
+        function ctxMove(dir) {
+            if (!ctxTarget) return;
+            const loc = locate(ctxTarget.id);
+            if (!loc) return;
+            const to = loc.index + dir;
+            if (to < 0 || to >= loc.arr.length) return;
+            loc.arr.splice(loc.index, 1);
+            loc.arr.splice(to, 0, loc.node);
             saveBookmarks();
             renderBookmarks();
         }
