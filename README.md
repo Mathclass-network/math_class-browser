@@ -26,6 +26,7 @@ Zero-dependency!
 ```
 knoiren-browser/
 ├── sw.js           Main proxying logic
+├── open.svg        Launcher: opens the UI and installs sw.js
 └── index.html      Whole UI
 ```
 

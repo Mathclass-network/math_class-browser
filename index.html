@@ -1536,7 +1536,8 @@ void main() {
                 // The host served this file in place of a proxied URL.
                 BASE = path.slice(0, at + 1);
                 home = false;
-            } else if (written || /(?:^|\/)(?:index|v2)\.html$/.test(path) || /\/$/.test(path)) {
+            } else if (written || /(?:^|\/)(?:index|v2)\.html$/.test(path)
+                || /(?:^|\/)open\.svg$/.test(path) || /\/$/.test(path)) {
                 BASE = path.replace(/[^/]*$/, '');
                 home = true;
             } else {
