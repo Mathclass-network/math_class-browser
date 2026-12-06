@@ -6,20 +6,21 @@
   // The account that holds the mathclass.uk zone.
   "account_id": "ce322d99993676efbad8d276da447f55",
 
-  // Only /wisp and everything under it goes to this Worker; the rest of the
-  // hostname still belongs to the browser UI's own deployment. A route in
-  // front of a Custom Domain is supported and takes precedence for the paths
-  // it matches.
+  // The relay answers at wisp.<domain>, a sibling of the site itself. The
+  // browser already loaded the page from the same registrable domain, so a
+  // network that blocks the public relay's name still resolves this one.
+  // (A route on the site hostname is the alternative, and is what the page
+  // checks first; it needs no DNS record of its own.)
   "routes": [
-    { "pattern": "browse.mathclass.uk/wisp*", "zone_id": "3c2bafdf4e53c4412683c3c7ca71ef21" }
+    { "pattern": "wisp.mathclass.uk", "custom_domain": true }
 
-    // browse.benlaunches.icu lives in a different Cloudflare account: deploy
-    // this Worker there too (wrangler login, then deploy) with its own route.
-    // { "pattern": "browse.benlaunches.icu/wisp*", "zone_id": "da79559860435324ced4ae4859ef1ef0" }
+    // browse.benlaunches.icu lives in a different Cloudflare account. Deploy
+    // this Worker there too (wrangler login, then deploy) with its own custom
+    // domain: { "pattern": "wisp.benlaunches.icu", "custom_domain": true }.
   ],
 
   // The public relay this one forwards to. Only Cloudflare dials it; the
-  // browser only ever sees wss://browse.mathclass.uk/wisp/.
+  // browser only ever sees wss://wisp.<domain>/.
   "vars": {
     "WISP_UPSTREAM": "https://anura.pro/"
   }

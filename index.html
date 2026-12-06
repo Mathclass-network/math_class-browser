@@ -1865,6 +1865,31 @@ void main() {
             // relay's name cannot block this one without blocking the page
             // too -- and the page has already loaded.
             var SAME_WISP = /^https?:\/\//i.test(ORIGIN) ? ORIGIN.replace(/^http/, 'ws') + BASE + 'wisp/' : '';
+
+            // A deployment whose site host cannot answer /wisp -- a static
+            // host, or a Worker that only serves assets -- serves the relay on
+            // a sibling host instead: wisp.<domain>. It shares the page's
+            // registrable domain, so the allowlist that lets the page load
+            // lets the relay connect, while the public relay's name is one the
+            // network can still refuse.
+            var SIBLING_WISP = (function () {
+                if (!/^https?:\/\//i.test(ORIGIN)) return '';
+                try {
+                    var host = new URL(ORIGIN).hostname;
+                    if (!host || host === 'localhost' || /^[\d.]+$/.test(host) || host.indexOf(':') >= 0) return '';
+                    var parts = host.split('.');
+                    if (parts.length < 2) return '';
+                    var two = /^(?:co|com|net|org|gov|edu|ac|or|ne|go|gob|nic|mil|ltd|plc|sch|nom|info|biz)$/;
+                    var n = parts.length > 2 && two.test(parts[parts.length - 2]) ? 3 : 2;
+                    var domain = parts.slice(-n).join('.');
+                    if (host === 'wisp.' + domain) return '';
+                    return 'wss://wisp.' + domain + '/';
+                } catch (e) { return ''; }
+            })();
+
+            // Whichever of the two this deployment really serves, and whether
+            // it answered with a Wisp handshake rather than a plain page.
+            var SITE_WISP = SAME_WISP;
             var SAME_WISP_OK = false;
 
             // Opening the socket is not enough: a static host answers the
@@ -1893,10 +1918,14 @@ void main() {
             // The public relays, and only those, give way to this deployment's
             // own: an address someone typed in is their choice and stays.
             var PUBLIC_WISPS = [WISP_PUBLIC, 'wss://wisp.freewisp.org/'];
-            var BOOT_WISP = probeRelay(SAME_WISP).then(function (ok) {
-                SAME_WISP_OK = ok;
-                if (ok && (!SAVED_WISP || PUBLIC_WISPS.indexOf(SAVED_WISP) >= 0)) {
-                    WISP = SAME_WISP;
+            // Both in one round trip: the page's own path first, the domain's
+            // relay host second. A blocked network fails the first without
+            // costing the second its own timeout.
+            var BOOT_WISP = Promise.all([probeRelay(SAME_WISP), probeRelay(SIBLING_WISP)]).then(function (found) {
+                SAME_WISP_OK = found[0] || found[1];
+                if (!found[0] && found[1]) SITE_WISP = SIBLING_WISP;
+                if (SAME_WISP_OK && (!SAVED_WISP || PUBLIC_WISPS.indexOf(SAVED_WISP) >= 0)) {
+                    WISP = SITE_WISP;
                 }
                 return WISP;
             });
@@ -1920,15 +1949,16 @@ void main() {
                 // deployment's own relay when it has one, the public one
                 // otherwise. Settings' "Default" means this.
                 wispDefault: WISP_PUBLIC,
-                wispSame: SAME_WISP,
+                wispSame: SITE_WISP,
                 wispSameOk: false,
                 setWisp: setWisp,
                 ready: null
             };
             BOOT_WISP.then(function (wisp) {
                 PX.wisp = wisp;
+                PX.wispSame = SITE_WISP;
                 PX.wispSameOk = SAME_WISP_OK;
-                PX.wispDefault = SAME_WISP_OK ? SAME_WISP : WISP_PUBLIC;
+                PX.wispDefault = SAME_WISP_OK ? SITE_WISP : WISP_PUBLIC;
             });
             if (home) { try { localStorage.setItem(BKEY, BASE); } catch (e) { } }
 

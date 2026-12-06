@@ -601,9 +601,10 @@ function page(status, html) {
 function errorPage(status, title, detail) {
   const relay = (stateData && stateData.wisp) || CONFIG.wisp;
   const other = relay === FALLBACK_WISP ? CONFIG.wisp : FALLBACK_WISP;
-  // The relay this deployment serves itself, when it has one. A blocked
-  // network refused the name it was given; this one shares the page's own.
+  // The relays this deployment serves itself, when it has one. A blocked
+  // network refused the name it was given; these share the page's own.
   const here = `${MEU.protocol === 'https:' ? 'wss:' : 'ws:'}//${MEU.host}${BASE}wisp/`;
+  const sibling = siblingRelay();
   const actions = status === 502 || status === 504 ? `
 <div class="relay"><span class="s">Relay</span><code>${esc(relay)}</code></div>
 <pre id="probe" class="probe" hidden></pre>
@@ -611,7 +612,8 @@ function errorPage(status, title, detail) {
   <button id="again" type="button">Try again</button>
   <button id="check" type="button">Test relay</button>
   <button id="other" type="button" data-wisp="${esc(other)}">Switch relay</button>
-  <button id="same" type="button" data-wisp="${esc(here)}" hidden>This site's relay</button>
+  <button id="same" type="button" data-relay data-wisp="${esc(here)}" hidden>This site's relay</button>
+  ${sibling ? `<button id="sib" type="button" data-relay data-wisp="${esc(sibling)}" hidden>This domain's relay</button>` : ''}
 </div>
 <script>
 (function () {
@@ -645,24 +647,42 @@ function errorPage(status, title, detail) {
     switchTo(this.getAttribute('data-wisp'));
   });
 
-  // Offered only if it answers: a static host has no relay, and moving to one
-  // that is not there would just fail again.
-  var same = document.getElementById('same');
-  if (same) {
-    if (same.getAttribute('data-wisp') === current) {
-      same.parentNode.removeChild(same);
-    } else {
-      var test = new WebSocket(same.getAttribute('data-wisp'));
-      test.onopen = function () { same.hidden = false; try { test.close(); } catch (e) {} };
-      test.onerror = test.onclose = function () { };
-      same.addEventListener('click', function () {
-        switchTo(this.getAttribute('data-wisp'));
-      });
+  // Offered only if it answers with a Wisp handshake: a static host has no
+  // relay, and moving to one that is not there would just fail again.
+  Array.prototype.forEach.call(document.querySelectorAll('[data-relay]'), function (btn) {
+    var url = btn.getAttribute('data-wisp');
+    if (!url || url === current) {
+      btn.parentNode.removeChild(btn);
+      return;
     }
-  }
+    var test;
+    try { test = new WebSocket(url); } catch (e) { btn.parentNode.removeChild(btn); return; }
+    test.binaryType = 'arraybuffer';
+    test.onmessage = function () { btn.hidden = false; try { test.close(); } catch (e) {} };
+    test.onerror = test.onclose = function () { };
+    btn.addEventListener('click', function () {
+      switchTo(this.getAttribute('data-wisp'));
+    });
+  });
 })();
 </script>` : '';
   return page(status, `<title>${esc(title)}</title><div class="c"><div class="s">Error ${status}</div><h1>${esc(title)}</h1><pre>${esc(detail)}</pre>${actions}</div>`);
+}
+
+// wisp.<registrable domain> of the host that served this worker: the relay a
+// deployment serves when its own hostname cannot answer /wisp (a static host,
+// or a Worker that only serves assets). Same domain as the page, so a network
+// that lets the page load lets the relay connect.
+function siblingRelay() {
+  const host = MEU.hostname;
+  if (!host || host === 'localhost' || /^[\d.]+$/.test(host) || host.includes(':')) return '';
+  const parts = host.split('.');
+  if (parts.length < 2) return '';
+  const two = /^(?:co|com|net|org|gov|edu|ac|or|ne|go|gob|nic|mil|ltd|plc|sch|nom|info|biz)$/;
+  const n = parts.length > 2 && two.test(parts[parts.length - 2]) ? 3 : 2;
+  const domain = parts.slice(-n).join('.');
+  if (host === 'wisp.' + domain) return '';
+  return `${MEU.protocol === 'https:' ? 'wss:' : 'ws:'}//wisp.${domain}/`;
 }
 
 function usagePage(self) {
