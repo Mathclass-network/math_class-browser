@@ -9,8 +9,9 @@
 
 const CONFIG = {
   wisp: 'wss://anura.pro/',
-  libcurl: 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.4/libcurl.js',
-  wasm: 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.4/libcurl.wasm',
+  // Filled in once BASE is known: both files ship with this deployment.
+  libcurl: '',
+  wasm: '',
 };
 
 // A second public relay, offered on the error page when the first cannot reach
@@ -39,6 +40,14 @@ const HOME_PATH = new RegExp('^' + BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   + '(?:index\\.html|v2\\.html|sw\\.js|open\\.svg)?$');
 const STATE_CACHE = '__px-state';
 const STATE_KEY = ME + BASE + '__px_state';
+
+// libcurl.js ships with this deployment (vendor/) instead of coming from a
+// CDN. A filtered network has one more name to refuse, and refusing the CDN
+// takes the transport out before the relay is ever dialled: the page loads and
+// every site in it fails with "Could not load libcurl.js". The wasm comes from
+// the same host as this worker, which has already answered.
+CONFIG.libcurl = BASE + 'vendor/libcurl.js';
+CONFIG.wasm = BASE + 'vendor/libcurl.wasm';
 
 // ---------------------------------------------------------------- libcurl.js
 

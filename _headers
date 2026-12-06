@@ -9,3 +9,10 @@
 
 /open.svg
   Cache-Control: no-cache
+
+/vendor/libcurl.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/vendor/libcurl.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=31536000, immutable

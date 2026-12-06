@@ -26,9 +26,15 @@ Zero-dependency!
 ```
 knoiren-browser/
 ├── sw.js           Main proxying logic
+├── vendor/         libcurl.js + libcurl.wasm, served from this host (no CDN)
 ├── open.svg        Launcher: opens the UI and installs sw.js
 └── index.html      Whole UI
 ```
+
+The transport is part of the deployment rather than loaded from jsDelivr. A
+network that blocks a public CDN would otherwise fail at `Could not load
+libcurl.js` before the relay is ever dialled — the page renders, and nothing
+inside it loads.
 
 <br>
 
