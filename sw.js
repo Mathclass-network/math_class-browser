@@ -13,6 +13,12 @@ const CONFIG = {
   wasm: 'https://cdn.jsdelivr.net/npm/libcurl.js@0.7.4/libcurl.wasm',
 };
 
+// A second public relay, offered on the error page when the first cannot reach
+// a site. Relays are independent, so a site or a network that one cannot get
+// through often works from the other. The choice is saved where Settings keeps
+// its own, so a later start keeps it.
+const FALLBACK_WISP = 'wss://wisp.freewisp.org/';
+
 // Where this deployment lives. A worker's scope can never be wider than the
 // directory it was served from, so a project page under /name/ proxies under
 // /name/__px/ rather than /__px/.
@@ -571,7 +577,13 @@ const PAGE_STYLE = `
   .s{color:var(--mute);font-size:13px;letter-spacing:.04em;text-transform:uppercase}
   h1{margin:4px 0 12px;font-size:20px}
   pre,code{white-space:pre-wrap;word-break:break-all;font-size:13px}
-  pre{color:var(--mute);margin:0}`;
+  pre{color:var(--mute);margin:0}
+  .relay{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+  .relay code{color:var(--fg)}
+  .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .act button{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+  .act button:hover{border-color:var(--mute)}
+  .probe{margin-top:12px}`;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -582,8 +594,52 @@ function page(status, html) {
   });
 }
 
+// A 502/504 is nearly always the relay's side of the connection: it is the one
+// that dials the site. So the page names the relay, can test whether this
+// network reaches it at all, and can move to the other public one -- the one
+// difference between a browser where this works and one where it does not.
 function errorPage(status, title, detail) {
-  return page(status, `<title>${esc(title)}</title><div class="c"><div class="s">Error ${status}</div><h1>${esc(title)}</h1><pre>${esc(detail)}</pre></div>`);
+  const relay = (stateData && stateData.wisp) || CONFIG.wisp;
+  const other = relay === FALLBACK_WISP ? CONFIG.wisp : FALLBACK_WISP;
+  const actions = status === 502 || status === 504 ? `
+<div class="relay"><span class="s">Relay</span><code>${esc(relay)}</code></div>
+<pre id="probe" class="probe" hidden></pre>
+<div class="act">
+  <button id="again" type="button">Try again</button>
+  <button id="check" type="button">Test relay</button>
+  <button id="other" type="button" data-wisp="${esc(other)}">Switch relay</button>
+</div>
+<script>
+(function () {
+  var probe = document.getElementById('probe');
+  function say(text) { probe.hidden = false; probe.textContent = text; }
+  document.getElementById('again').addEventListener('click', function () { location.reload(); });
+  document.getElementById('check').addEventListener('click', function () {
+    var relay = ${JSON.stringify(relay)};
+    var t0 = Date.now(), done = false, ws, timer;
+    function end(text) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      say(text + ' (' + (Date.now() - t0) + ' ms)');
+    }
+    say('Testing ' + relay + '…');
+    try { ws = new WebSocket(relay); } catch (e) { return end('That is not an address a relay can be dialled at: ' + e.message); }
+    timer = setTimeout(function () { end('No answer in 6s: this network is probably blocking the relay.'); try { ws.close(); } catch (e) {} }, 6000);
+    ws.onopen = function () { end('Reachable. If sites still fail, this relay could not reach them.'); try { ws.close(); } catch (e) {} };
+    ws.onerror = function () { };
+    ws.onclose = function (e) { end('Refused or dropped' + (e && e.code ? ' (code ' + e.code + ')' : '') + ': blocked by this network, or the relay is down.'); };
+  });
+  document.getElementById('other').addEventListener('click', function () {
+    var wisp = this.getAttribute('data-wisp');
+    say('Switching to ' + wisp + '…');
+    try { localStorage.setItem('__px_wisp', wisp); } catch (e) {}
+    try { navigator.serviceWorker.controller.postMessage({ __px: 'config', wisp: wisp }); } catch (e) {}
+    setTimeout(function () { location.reload(); }, 500);
+  });
+})();
+</script>` : '';
+  return page(status, `<title>${esc(title)}</title><div class="c"><div class="s">Error ${status}</div><h1>${esc(title)}</h1><pre>${esc(detail)}</pre>${actions}</div>`);
 }
 
 function usagePage(self) {
@@ -2946,8 +3002,7 @@ self.addEventListener('message', (event) => {
         stateData.wisp = msg.wisp;
         await saveState();
         // The relay is chosen when the transport starts, so start over.
-        curlReady = null;
-        session = null;
+        dropTransport();
       }
       if (source) source.postMessage({ __px: 'config', wisp: stateData.wisp, ok: !bootError });
     } else if (msg.__px === 'reset') {
