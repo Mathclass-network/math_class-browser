@@ -3,6 +3,8 @@
   "name": "knoiren-wisp",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  // The account that holds the mathclass.uk zone.
+  "account_id": "ce322d99993676efbad8d276da447f55",
 
   // Only /wisp and everything under it goes to this Worker; the rest of the
   // hostname still belongs to the browser UI's own deployment. A route in
