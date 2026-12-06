@@ -601,6 +601,9 @@ function page(status, html) {
 function errorPage(status, title, detail) {
   const relay = (stateData && stateData.wisp) || CONFIG.wisp;
   const other = relay === FALLBACK_WISP ? CONFIG.wisp : FALLBACK_WISP;
+  // The relay this deployment serves itself, when it has one. A blocked
+  // network refused the name it was given; this one shares the page's own.
+  const here = `${MEU.protocol === 'https:' ? 'wss:' : 'ws:'}//${MEU.host}${BASE}wisp/`;
   const actions = status === 502 || status === 504 ? `
 <div class="relay"><span class="s">Relay</span><code>${esc(relay)}</code></div>
 <pre id="probe" class="probe" hidden></pre>
@@ -608,9 +611,11 @@ function errorPage(status, title, detail) {
   <button id="again" type="button">Try again</button>
   <button id="check" type="button">Test relay</button>
   <button id="other" type="button" data-wisp="${esc(other)}">Switch relay</button>
+  <button id="same" type="button" data-wisp="${esc(here)}" hidden>This site's relay</button>
 </div>
 <script>
 (function () {
+  var current = ${JSON.stringify(relay)};
   var probe = document.getElementById('probe');
   function say(text) { probe.hidden = false; probe.textContent = text; }
   document.getElementById('again').addEventListener('click', function () { location.reload(); });
@@ -630,13 +635,31 @@ function errorPage(status, title, detail) {
     ws.onerror = function () { };
     ws.onclose = function (e) { end('Refused or dropped' + (e && e.code ? ' (code ' + e.code + ')' : '') + ': blocked by this network, or the relay is down.'); };
   });
-  document.getElementById('other').addEventListener('click', function () {
-    var wisp = this.getAttribute('data-wisp');
+  function switchTo(wisp) {
     say('Switching to ' + wisp + '…');
     try { localStorage.setItem('__px_wisp', wisp); } catch (e) {}
     try { navigator.serviceWorker.controller.postMessage({ __px: 'config', wisp: wisp }); } catch (e) {}
     setTimeout(function () { location.reload(); }, 500);
+  }
+  document.getElementById('other').addEventListener('click', function () {
+    switchTo(this.getAttribute('data-wisp'));
   });
+
+  // Offered only if it answers: a static host has no relay, and moving to one
+  // that is not there would just fail again.
+  var same = document.getElementById('same');
+  if (same) {
+    if (same.getAttribute('data-wisp') === current) {
+      same.parentNode.removeChild(same);
+    } else {
+      var test = new WebSocket(same.getAttribute('data-wisp'));
+      test.onopen = function () { same.hidden = false; try { test.close(); } catch (e) {} };
+      test.onerror = test.onclose = function () { };
+      same.addEventListener('click', function () {
+        switchTo(this.getAttribute('data-wisp'));
+      });
+    }
+  }
 })();
 </script>` : '';
   return page(status, `<title>${esc(title)}</title><div class="c"><div class="s">Error ${status}</div><h1>${esc(title)}</h1><pre>${esc(detail)}</pre>${actions}</div>`);

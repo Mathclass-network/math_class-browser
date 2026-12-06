@@ -1,26 +1,25 @@
-// ================================================================= Wisp relay
+// ============================================================== Wisp relay
 //
-// The browser's proxy (sw.js) dials one WebSocket, the Wisp relay, and every
-// site it loads travels through it. Public relays like wss://anura.pro are the
-// obvious choice, but a network that filters DNS or TLS names can block them --
-// and then the browser loads and nothing else does.
+// The browser's proxy (sw.js) dials one WebSocket -- the Wisp relay -- and
+// every site it loads travels through it. Public relays such as
+// wss://anura.pro are the obvious choice, but a network that filters DNS or
+// TLS names can block them, and then the browser loads and nothing else does.
 //
-// This is the same relay, served from the domain the UI came from. That is the
-// one host the browser has already proved it can reach, so /wisp at least
-// answers wherever the page did. Cloudflare holds the connection from there to
-// the real relay: Workers can open an outbound WebSocket with fetch() plus an
-// Upgrade header and hand back the socket as response.webSocket, so the two
-// sides are just piped together. Wisp is a binary stream, so no frame is
-// interpreted or rewritten here.
+// This Worker is that same relay, reached at the domain the UI was served
+// from (browse.mathclass.uk/wisp). The browser has already proved it can
+// reach that host, so the relay answers wherever the page did. From the edge
+// the Worker opens the real relay with fetch() plus Upgrade: websocket and
+// pipes the two sockets together; Wisp is a binary stream, so no frame is
+// interpreted here.
 //
-// WISP_UPSTREAM can be set in the Pages project's environment to use a
-// different relay. It is an https:// address because that is how the runtime
-// dials a WebSocket; the browser never sees it.
+// Deploy with the route in wrangler.jsonc. WISP_UPSTREAM can point at another
+// relay; it is an https:// address because that is how the runtime dials a
+// WebSocket, and the browser never sees it.
 
 const DEFAULT_UPSTREAM = 'https://anura.pro/';
 
 // 1005, 1006 and 1015 describe a connection that never closed properly and
-// cannot be put on the wire; anything outside 1000-1015 is not a real code.
+// cannot be put on the wire.
 function closeCode(code) {
   if (typeof code !== 'number' || code < 1000 || code > 1015) return 1000;
   return code === 1005 || code === 1006 || code === 1015 ? 1000 : code;
@@ -32,9 +31,9 @@ function shut(ws, code, reason) {
   } catch (err) { }
 }
 
-// Both sockets are accepted by the caller. Messages are forwarded as they come,
-// text or binary, and a close on either side closes the other: a Wisp client
-// that gives up should not leave a socket open at the relay.
+// Both sockets are accepted by the caller. Messages are forwarded as they
+// arrive, text or binary, and a close on either side closes the other: a
+// client that gives up must not leave a socket open at the relay.
 function pipe(server, upstream) {
   server.addEventListener('message', (event) => {
     try { upstream.send(event.data); } catch (err) { }
@@ -48,13 +47,24 @@ function pipe(server, upstream) {
   upstream.addEventListener('error', () => shut(server, 1011, 'upstream socket error'));
 }
 
-export async function onRequest({ request, env }) {
+// Only the page this relay belongs to may use it. Without this the endpoint is
+// an open tunnel for any site on the internet. ALLOW_ORIGIN (comma separated,
+// or *) exists for local development, where the UI and the worker run on
+// different ports.
+function originAllowed(request, url, env) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  if (origin === url.origin) return true;
+  const allowed = (env.ALLOW_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
+  return allowed.includes('*') || allowed.includes(origin);
+}
+
+async function onRequest(request, env) {
   const url = new URL(request.url);
   const upgrade = (request.headers.get('Upgrade') || '').toLowerCase();
 
   // A plain request is the health check the UI uses to decide whether this
-  // deployment has a relay at all. It must stay cheap and must never look like
-  // a proxy.
+  // deployment has a relay at all.
   if (upgrade !== 'websocket') {
     return new Response('Wisp relay. Connect a WebSocket to this path.\n', {
       status: 200,
@@ -69,10 +79,7 @@ export async function onRequest({ request, env }) {
     return new Response('Expected GET\n', { status: 405 });
   }
 
-  // Only the page this relay belongs to may use it. Without this the endpoint
-  // is an open tunnel for any site on the internet.
-  const origin = request.headers.get('Origin');
-  if (origin && origin !== url.origin) {
+  if (!originAllowed(request, url, env)) {
     return new Response('Forbidden origin\n', { status: 403 });
   }
 
@@ -82,13 +89,13 @@ export async function onRequest({ request, env }) {
   } catch (err) {
     target = new URL(DEFAULT_UPSTREAM);
   }
-  // /wisp reaches the relay root; /wisp/anything reaches the same path there.
-  const rest = url.pathname.split('/').slice(2).join('/');
+  // /wisp and /wisp/ reach the relay root; /wisp/anything reaches that path.
+  const rest = url.pathname.replace(/^\/wisp\/?/, '');
   if (rest) target.pathname = target.pathname.replace(/\/?$/, '/') + rest;
 
   // The handshake headers (key, version, extensions) are generated by the
-  // runtime for the outbound request; forwarding the browser's copy of them
-  // would make the upstream reject the handshake.
+  // runtime for the outbound request; forwarding the browser's copy would make
+  // the upstream reject the handshake.
   const headers = new Headers();
   headers.set('Upgrade', 'websocket');
   const protocol = request.headers.get('Sec-WebSocket-Protocol');
@@ -115,3 +122,9 @@ export async function onRequest({ request, env }) {
 
   return new Response(null, { status: 101, webSocket: client });
 }
+
+export default {
+  fetch(request, env) {
+    return onRequest(request, env);
+  },
+};

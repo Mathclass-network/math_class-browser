@@ -281,6 +281,43 @@ This will use `wss://anura.pro`. This is the same proxying logic used in this si
 
 </details>
 
+<details>
+<summary>
+<h2>Running the relay on your own domain (Cloudflare)</h2>
+</summary>
+
+<br>
+
+A public Wisp relay is one name for a network to block. When the UI loads but every
+site inside it fails, the relay is usually what the network refused — the browser
+never gets to send a request. `wisp-relay/` is a Cloudflare Worker that serves the
+same relay from the domain the UI came from:
+
+```
+you ──▶ wss://browse.mathclass.uk/wisp/ ──▶ Cloudflare Worker ──▶ anura.pro ──▶ the real web
+```
+
+The browser only dials a host it has already reached, so filtering `anura.pro` no
+longer stops it. Cloudflare holds the connection to the public relay from there.
+
+```sh
+cd wisp-relay
+npx wrangler deploy     # first time: wrangler login
+```
+
+`wrangler.jsonc` routes `browse.mathclass.uk/wisp*` to the Worker and points it at
+`wss://anura.pro`. Change `WISP_UPSTREAM` to forward to a different relay. For
+another domain, add its route — the domain's zone and the Worker have to be in the
+same Cloudflare account, so `browse.benlaunches.icu` needs its own deploy there.
+
+The UI checks `/wisp/` on startup. When it answers with a Wisp handshake it becomes
+the default relay, `This site` appears in **Settings → Wisp relay**, and the error
+page offers it when some other relay is blocked. When it does not answer, the check
+fails quietly and the public relay stays the default. Only pages on the same origin
+may use the relay; requests with another `Origin` are refused.
+
+</details>
+
 
 <br>
 <br>

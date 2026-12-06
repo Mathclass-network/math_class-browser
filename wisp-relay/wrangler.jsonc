@@ -1,0 +1,24 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "knoiren-wisp",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+
+  // Only /wisp and everything under it goes to this Worker; the rest of the
+  // hostname still belongs to the browser UI's own deployment. A route in
+  // front of a Custom Domain is supported and takes precedence for the paths
+  // it matches.
+  "routes": [
+    { "pattern": "browse.mathclass.uk/wisp*", "zone_id": "3c2bafdf4e53c4412683c3c7ca71ef21" }
+
+    // browse.benlaunches.icu lives in a different Cloudflare account: deploy
+    // this Worker there too (wrangler login, then deploy) with its own route.
+    // { "pattern": "browse.benlaunches.icu/wisp*", "zone_id": "da79559860435324ced4ae4859ef1ef0" }
+  ],
+
+  // The public relay this one forwards to. Only Cloudflare dials it; the
+  // browser only ever sees wss://browse.mathclass.uk/wisp/.
+  "vars": {
+    "WISP_UPSTREAM": "https://anura.pro/"
+  }
+}

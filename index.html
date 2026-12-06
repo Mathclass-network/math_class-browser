@@ -1808,10 +1808,11 @@ void main() {
             // libcurl.js dials its sockets through a Wisp relay. sw.js has the
             // same default and remembers whatever it was last given, but the
             // page hands its own copy over on every start, so Settings decides.
-            var WISP_DEFAULT = 'wss://anura.pro/';
+            var WISP_PUBLIC = 'wss://anura.pro/';
             var WKEY = '__px_wisp';
-            var WISP = WISP_DEFAULT;
-            try { WISP = localStorage.getItem(WKEY) || WISP_DEFAULT; } catch (e) { }
+            var SAVED_WISP = null;
+            try { SAVED_WISP = localStorage.getItem(WKEY); } catch (e) { }
+            var WISP = SAVED_WISP || WISP_PUBLIC;
             var BKEY = '__px_base';
             var sw = navigator.serviceWorker;
 
@@ -1859,6 +1860,47 @@ void main() {
             }
             var ORIGIN = HERE ? HERE.origin : location.origin;
 
+            // The relay this deployment serves from its own domain, if it has
+            // one. Same host as the page, so a network that blocks the public
+            // relay's name cannot block this one without blocking the page
+            // too -- and the page has already loaded.
+            var SAME_WISP = /^https?:\/\//i.test(ORIGIN) ? ORIGIN.replace(/^http/, 'ws') + BASE + 'wisp/' : '';
+            var SAME_WISP_OK = false;
+
+            // Opening the socket is not enough: a static host answers the
+            // upgrade with nothing. Wisp's own first packet is the proof that
+            // the relay is really there and can reach its upstream.
+            function probeRelay(url) {
+                return new Promise(function (done) {
+                    if (!url) return done(false);
+                    var ws, settled = false;
+                    function finish(ok) {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        try { ws && ws.close(); } catch (e) { }
+                        done(ok);
+                    }
+                    var timer = setTimeout(function () { finish(false); }, 2500);
+                    try { ws = new WebSocket(url); } catch (e) { return finish(false); }
+                    ws.binaryType = 'arraybuffer';
+                    ws.onmessage = function () { finish(true); };
+                    ws.onerror = function () { finish(false); };
+                    ws.onclose = function () { finish(false); };
+                });
+            }
+
+            // The public relays, and only those, give way to this deployment's
+            // own: an address someone typed in is their choice and stays.
+            var PUBLIC_WISPS = [WISP_PUBLIC, 'wss://wisp.freewisp.org/'];
+            var BOOT_WISP = probeRelay(SAME_WISP).then(function (ok) {
+                SAME_WISP_OK = ok;
+                if (ok && (!SAVED_WISP || PUBLIC_WISPS.indexOf(SAVED_WISP) >= 0)) {
+                    WISP = SAME_WISP;
+                }
+                return WISP;
+            });
+
             var PX = window.__px = {
                 here: HERE,
                 origin: ORIGIN,
@@ -1874,10 +1916,20 @@ void main() {
                 home: home,
                 // The Wisp relay, and the way Settings points it elsewhere.
                 wisp: WISP,
-                wispDefault: WISP_DEFAULT,
+                // Resolved once the same-origin probe has answered: this
+                // deployment's own relay when it has one, the public one
+                // otherwise. Settings' "Default" means this.
+                wispDefault: WISP_PUBLIC,
+                wispSame: SAME_WISP,
+                wispSameOk: false,
                 setWisp: setWisp,
                 ready: null
             };
+            BOOT_WISP.then(function (wisp) {
+                PX.wisp = wisp;
+                PX.wispSameOk = SAME_WISP_OK;
+                PX.wispDefault = SAME_WISP_OK ? SAME_WISP : WISP_PUBLIC;
+            });
             if (home) { try { localStorage.setItem(BKEY, BASE); } catch (e) { } }
 
             // The card only ever says the proxy is coming up, or why it did not.
@@ -1956,7 +2008,7 @@ void main() {
                 WISP = wisp;
                 PX.wisp = wisp;
                 try {
-                    if (wisp === WISP_DEFAULT) localStorage.removeItem(WKEY);
+                    if (wisp === PX.wispDefault) localStorage.removeItem(WKEY);
                     else localStorage.setItem(WKEY, wisp);
                 } catch (e) { }
                 if (!sw || !HERE) {
@@ -1999,10 +2051,12 @@ void main() {
                     // controls, and says so: a worker claims frames by scope,
                     // whoever registered it.
                     if (window.__px_installed) return Promise.resolve({ ok: true });
-                    return install(WISP);
+                    return BOOT_WISP.then(function (wisp) { return install(wisp); });
                 }
-                return sw.register(BASE + 'sw.js', { scope: BASE }).then(active).then(function (reg) {
-                    return ask(sw.controller || reg.active, { __px: 'config', wisp: WISP });
+                return BOOT_WISP.then(function (wisp) {
+                    return sw.register(BASE + 'sw.js', { scope: BASE }).then(active).then(function (reg) {
+                        return ask(sw.controller || reg.active, { __px: 'config', wisp: wisp });
+                    });
                 }).then(function (reply) {
                     // No reply means the page is not controlled, which the
                     // frames do not need; a reply that says so does not.
@@ -3177,6 +3231,20 @@ void main() {
                 if (e.key === 'Enter') { e.preventDefault(); apply(input.value); }
             });
 
+            // The relay this deployment serves itself, when it has one. One
+            // tap, and the proxy stops dialling a name a blocked network can
+            // refuse.
+            const here = document.createElement('button');
+            here.type = 'button';
+            here.className = 'set-btn';
+            here.textContent = 'This site';
+            here.hidden = !(PX.wispSame && PX.wispSameOk);
+            here.title = PX.wispSame || '';
+            here.addEventListener('click', () => {
+                input.value = PX.wispSame;
+                apply(PX.wispSame);
+            });
+
             const reset = document.createElement('button');
             reset.type = 'button';
             reset.className = 'set-btn';
@@ -3184,13 +3252,16 @@ void main() {
             reset.disabled = (wispDraft === null ? PX.wisp : wispDraft) === PX.wispDefault;
             reset.addEventListener('click', () => apply(PX.wispDefault));
 
-            row.append(input, save, reset);
+            row.append(input, save, here, reset);
             inner.appendChild(row);
 
             const note = document.createElement('div');
             note.className = 'set-note';
             note.textContent = wispNote
-                || 'Every connection the proxy makes is tunnelled through this relay. The default is ' + PX.wispDefault + '.';
+                || 'Every connection the proxy makes is tunnelled through this relay. '
+                    + (PX.wispSameOk
+                        ? 'This site serves one at ' + PX.wispSame + ', which keeps working where a public relay is blocked.'
+                        : 'The default is ' + PX.wispDefault + '.');
             inner.appendChild(note);
         }
 
