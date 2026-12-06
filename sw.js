@@ -44,6 +44,38 @@ try { importScripts(CONFIG.libcurl); } catch (err) { bootError = err; }
 let session = null;
 let curlReady = null;
 
+// The relay socket is cached by libcurl, one per relay URL, and outlives the
+// request that opened it. A phone that changes networks, or a worker the
+// browser froze long enough for the socket to close, leaves one behind that
+// will never answer again; libcurl then does nothing with a fresh request and
+// every page fails with "could not connect" until the tab is restarted.
+const wispConns = () => (libcurl && libcurl.wisp && libcurl.wisp.wisp_connections) || {};
+
+// Forget sockets that are neither up nor still dialling. One that is dialling
+// belongs to a concurrent request, so it is left alone.
+function pruneTransport() {
+  const conns = wispConns();
+  for (const key of Object.keys(conns)) {
+    const c = conns[key];
+    if (!c || c.connected || c.connecting) continue;
+    try { c.ws && c.ws.close(); } catch (err) {}
+    delete conns[key];
+  }
+}
+
+// Drop the transport entirely, so the next request dials the relay again.
+function dropTransport() {
+  const conns = wispConns();
+  for (const key of Object.keys(conns)) {
+    const c = conns[key];
+    try { c && c.ws && c.ws.close(); } catch (err) {}
+    delete conns[key];
+  }
+  try { if (session && session.close) session.close(); } catch (err) {}
+  session = null;
+  curlReady = null;
+}
+
 function curl() {
   if (curlReady) return curlReady;
   curlReady = (async () => {
@@ -69,9 +101,11 @@ function patchLibcurl() {
     make([204, 205, 304].includes(info.status) ? null : data, info);
 }
 
-// Upstream request. `headers` is a plain object: unlike fetch(), libcurl sends
-// Cookie, Referer, Origin and Sec-* as given.
-async function curlFetch(url, init) {
+// Curl's connect failures: 6 could not resolve, 7 could not connect, 16 HTTP/2,
+// 18 partial file, 35 TLS handshake, 52 nothing received, 55 send, 56 receive.
+const CONNECT_FAILURE = /Request failed with error code (6|7|16|18|35|52|55|56)\b/;
+
+async function curlOnce(url, init) {
   const s = await curl();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
@@ -79,6 +113,24 @@ async function curlFetch(url, init) {
     return await s.fetch(url, { ...init, signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// Upstream request. `headers` is a plain object: unlike fetch(), libcurl sends
+// Cookie, Referer, Origin and Sec-* as given.
+async function curlFetch(url, init) {
+  pruneTransport();
+  try {
+    return await curlOnce(url, init);
+  } catch (err) {
+    // A request that carries nothing upstream is safe to send again, and a
+    // connection failure means the relay socket is gone. A timeout is not:
+    // the site may still have done the work.
+    const safe = !init.body && (!init.method || /^(GET|HEAD|OPTIONS)$/i.test(init.method));
+    const ago = /abort/i.test(errText(err));
+    if (!safe || ago || !CONNECT_FAILURE.test(errText(err))) throw err;
+    dropTransport();
+    return await curlOnce(url, init);
   }
 }
 
