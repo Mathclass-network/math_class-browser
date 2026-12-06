@@ -1427,8 +1427,9 @@
             }
 
             .tab {
-                min-width: 68px;
+                min-width: 88px;
                 width: auto;
+                flex: 1 1 88px;
                 height: 30px;
                 gap: 5px;
                 padding: 0 7px;
@@ -1464,6 +1465,12 @@
 
             .tab.pinned .tab-title,
             .tab.pinned .tab-close {
+                display: none;
+            }
+
+            /* Like Chrome: only the tab in front offers a close button, and the
+               room it gives up goes to the title. */
+            .tab:not(.active) .tab-close {
                 display: none;
             }
 
