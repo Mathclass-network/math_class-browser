@@ -214,6 +214,14 @@ curl -sL https://cdn.jsdelivr.net/gh/ltorl/knoiren-browser/index.js | PORT=9000 
 
 <br>
 
+- **No ad blocking**: advertisements and the scripts games depend on are left alone, so ad-supported game and dynamic sites keep working
+
+<br>
+
+- **Dynamic sites**: Web Workers, WebAssembly, WebGL, SharedArrayBuffer, Web Audio, pointer lock and gamepad input are supported
+
+<br>
+
 These make it support almost all sites just like a regular browser. The only sites that it can't support are ones that specifically look for node's TLS signature which no proxy can evade.
 
 <br>

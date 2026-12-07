@@ -2434,7 +2434,7 @@ void main() {
 
         function createFrame() {
             const frame = document.createElement('iframe');
-            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad');
+            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad; pointer-lock; web-share');
             // The Permissions-Policy allow= above is what modern browsers use,
             // but the legacy attributes are still needed for full-screen video
             // in a cross-origin-style embed.
@@ -4069,7 +4069,7 @@ void main() {
             // gets a frame of its own.
             const frame = document.createElement('iframe');
             frame.className = 'webframe';
-            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad');
+            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad; pointer-lock; web-share');
             frame.setAttribute('allowfullscreen', '');
             frame.setAttribute('webkitallowfullscreen', '');
             if (tab.pageEl) tab.pageEl.replaceWith(frame);

@@ -293,11 +293,14 @@ const DROP_REQUEST_HEADERS = new Set([
 
 const DROP_RESPONSE_HEADERS = [
   'content-security-policy', 'content-security-policy-report-only', 'x-frame-options',
-  'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy',
   'strict-transport-security', 'clear-site-data', 'report-to', 'reporting-endpoints', 'nel',
   'alt-svc', 'link', 'permissions-policy', 'origin-agent-cluster', 'referrer-policy',
   'access-control-allow-origin', 'access-control-allow-credentials',
 ];
+// Cross-Origin-Opener/Embedder/Resource-Policy are kept (not dropped) so that
+// proxied pages can use SharedArrayBuffer and cross-origin isolation, which
+// games and other dynamic sites rely on. Subresources are rewritten to the
+// proxy's own origin, so require-corp still resolves.
 
 const errText = (err) => String((err && err.cause && err.cause.message) || (err && err.message) || err);
 

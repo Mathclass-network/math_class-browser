@@ -64,9 +64,8 @@ const DROP_REQUEST_HEADERS = new Set([
 
 const DROP_RESPONSE_HEADERS = [
   'content-security-policy', 'content-security-policy-report-only', 'x-frame-options',
-  'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy',
   'strict-transport-security', 'clear-site-data', 'report-to', 'reporting-endpoints', 'nel',
-  'alt-svc', 'link', 'permissions-policy', 'origin-agent-cluster', 'referrer-policy',
+    'alt-svc', 'link', 'permissions-policy', 'origin-agent-cluster', 'referrer-policy',
   'access-control-allow-origin', 'access-control-allow-credentials',
 ];
 
@@ -4523,7 +4522,7 @@ void main() {
 
         function createFrame() {
             const frame = document.createElement('iframe');
-            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad');
+            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad; pointer-lock; web-share');
             const listeners = { urlchange: [], open: [] };
             return {
                 frame,
@@ -5469,7 +5468,7 @@ void main() {
             // gets a frame of its own.
             const frame = document.createElement('iframe');
             frame.className = 'webframe';
-            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad');
+            frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad; pointer-lock; web-share');
             if (tab.pageEl) tab.pageEl.replaceWith(frame);
             else tab.panel.appendChild(frame);
             tab.pageEl = frame;
