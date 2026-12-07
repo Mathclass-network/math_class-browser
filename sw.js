@@ -170,22 +170,29 @@ function state() {
   return statePromise;
 }
 
-let saving = false;
 let dirty = false;
-async function saveState() {
+let savePromise = null;
+
+// Returns the in-flight write, so a fetch event can keep the worker alive
+// until a freshly set login cookie has actually reached storage. Without this
+// a cookie could be handed back to the page and then lost when the browser
+// stops the idle worker a moment later.
+function saveState() {
   dirty = true;
-  if (saving) return;
-  saving = true;
-  while (dirty) {
-    dirty = false;
-    try {
-      const cache = await caches.open(STATE_CACHE);
-      await cache.put(STATE_KEY, new Response(JSON.stringify(stateData), {
-        headers: { 'content-type': 'application/json' },
-      }));
-    } catch (err) { break; }
-  }
-  saving = false;
+  if (savePromise) return savePromise;
+  savePromise = (async () => {
+    while (dirty) {
+      dirty = false;
+      try {
+        const cache = await caches.open(STATE_CACHE);
+        await cache.put(STATE_KEY, new Response(JSON.stringify(stateData), {
+          headers: { 'content-type': 'application/json' },
+        }));
+      } catch (err) { break; }
+    }
+    savePromise = null;
+  })();
+  return savePromise;
 }
 
 // ---------------------------------------------------------------- cookie jar
@@ -209,12 +216,12 @@ function jarHeader(site, visible) {
 }
 
 function jarStore(site, cookie, fromPage) {
-  if (!stateData || !site) return;
+  if (!stateData || !site) return null;
   const parts = String(cookie).split(';');
   const eq = parts[0].indexOf('=');
-  if (eq < 0) return;
+  if (eq < 0) return null;
   const name = parts[0].slice(0, eq).trim();
-  if (!name) return;
+  if (!name) return null;
   const value = parts[0].slice(eq + 1).trim();
   let exp = 0;
   let maxAge = false;
@@ -237,7 +244,7 @@ function jarStore(site, cookie, fromPage) {
   const jar = stateData.jar[site] || (stateData.jar[site] = {});
   if (exp && exp <= Date.now()) delete jar[name];
   else jar[name] = httpOnly ? [value, exp, 1] : [value, exp];
-  saveState();
+  return saveState();
 }
 
 // A write the page made to document.cookie, in stored "site~name=..." form.
@@ -248,8 +255,31 @@ function jarFromPage(raw) {
   const end = eq < 0 ? (semi < 0 ? s.length : semi) : eq;
   const full = s.slice(0, end).trim();
   const tilde = full.indexOf('~');
-  if (tilde < 0) return;
-  jarStore(full.slice(0, tilde), s.slice(tilde + 1), true);
+  if (tilde < 0) return null;
+  return jarStore(full.slice(0, tilde), s.slice(tilde + 1), true);
+}
+
+// Counts only: the manager must never need to read a cookie value.
+function cookieSites() {
+  const jar = (stateData && stateData.jar) || {};
+  const now = Date.now();
+  const sites = [];
+  for (const site of Object.keys(jar)) {
+    const cookies = jar[site] || {};
+    let count = 0;
+    let session = 0;
+    let httpOnly = 0;
+    for (const name of Object.keys(cookies)) {
+      const c = cookies[name];
+      if (!Array.isArray(c)) continue;
+      if (c[1] && c[1] < now) continue;
+      count++;
+      if (!c[1]) session++;
+      if (c[2]) httpOnly++;
+    }
+    if (count) sites.push({ site, count, session, httpOnly });
+  }
+  return sites.sort((a, b) => a.site.localeCompare(b.site));
 }
 
 // ---------------------------------------------------------------- from proxy.js
@@ -2239,6 +2269,34 @@ function runtime(C, rewriteJs, mapSrcset, rewriteCss, workerRuntime) {
     });
   }
 
+  // Browser shortcuts pressed while a site has focus still belong to the
+  // browser, not the site. The parent UI owns the tabs and the address bar, so
+  // the top proxied frame forwards the few shortcuts it knows.
+  if (!nested && window.parent !== window) {
+    const typing = (el) => {
+      if (!el) return false;
+      const tag = String(el.tagName || '').toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || !!el.isContentEditable;
+    };
+    addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.repeat) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = String(e.key || '').toLowerCase();
+      let action = '';
+      if (mod && e.shiftKey && key === 't') { action = 'reopen'; }
+      else if (mod && !e.shiftKey && key === 't') { action = 'newtab'; }
+      else if (mod && key === 'l') { action = 'address'; }
+      else if ((mod && key === 'r') || e.key === 'F5') { action = 'reload'; }
+      else if (e.altKey && !mod && !typing(e.target)) {
+        if (key === 'arrowleft') action = 'back';
+        else if (key === 'arrowright') action = 'forward';
+      }
+      if (!action) return;
+      e.preventDefault();
+      try { window.parent.postMessage({ __px: 'shortcut', action }, '*'); } catch (err) {}
+    }, true);
+  }
+
   function report() {
     if (nested || window.parent === window) return;
     let icon = '';
@@ -2821,7 +2879,10 @@ async function proxyUpstream(event, request, self_, target, refUp) {
     const cookies = setCookies(resp);
     if (cookies.length) {
       for (const c of cookies) jarStore(site, c);
-      mirrorCookies(site, cookies);
+      keep(mirrorCookies(site, cookies).catch(() => {}));
+      // Wait for the jar write before returning the response: a login cookie
+      // is useless if the worker is stopped before it reaches Cache Storage.
+      await saveState();
     }
 
     const loc = resp.headers.get('location');
@@ -3036,6 +3097,13 @@ self.addEventListener('message', (event) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
   const source = event.source;
+  const port = event.ports && event.ports[0];
+  const reply = (data) => {
+    try {
+      if (port) port.postMessage(data);
+      else if (source && source.postMessage) source.postMessage(data);
+    } catch (err) {}
+  };
   event.waitUntil((async () => {
     await state();
     if (msg.__px === 'origin' && msg.origin) {
@@ -3046,7 +3114,7 @@ self.addEventListener('message', (event) => {
         await saveState();
       }
     } else if (msg.__px === 'cookie') {
-      jarFromPage(msg.cookie);
+      await jarFromPage(msg.cookie);
     } else if (msg.__px === 'ws-open' && event.ports && event.ports[0]) {
       await openSocket(event, msg, event.ports[0]);
     } else if (msg.__px === 'config') {
@@ -3057,11 +3125,21 @@ self.addEventListener('message', (event) => {
         dropTransport();
       }
       if (source) source.postMessage({ __px: 'config', wisp: stateData.wisp, ok: !bootError });
+    } else if (msg.__px === 'cookies-list') {
+      reply({ __px: 'cookies-list', ok: true, sites: cookieSites() });
+    } else if (msg.__px === 'cookies-clear') {
+      if (msg.site) delete stateData.jar[msg.site];
+      else stateData.jar = {};
+      await saveState();
+      reply({ __px: 'cookies-clear', ok: true, sites: cookieSites() });
     } else if (msg.__px === 'reset') {
       stateData.jar = {};
       await saveState();
+      reply({ __px: 'reset', ok: true });
     }
-  })().catch(() => {}));
+  })().catch((err) => {
+    reply({ __px: msg.__px, ok: false, error: (err && err.message) || String(err) });
+  }));
 });
 
 self.addEventListener('fetch', (event) => {

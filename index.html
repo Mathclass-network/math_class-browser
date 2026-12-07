@@ -540,6 +540,10 @@
             cursor: default;
         }
 
+        #site-panel .site-reset + .site-reset {
+            margin-top: 6px;
+        }
+
         #star-btn {
             width: 24px;
             height: 24px;
@@ -798,6 +802,72 @@
             font-size: 0.82rem;
             color: var(--muted);
             text-align: center;
+        }
+
+        .set-btn:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        .set-note + .set-note {
+            margin-top: 8px;
+        }
+
+        .modal .cookie-list {
+            margin-top: 12px;
+            max-height: 44vh;
+            overflow-y: auto;
+            border-top: 1px solid rgba(255, 255, 255, 0.10);
+        }
+
+        .modal .cookie-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 2px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 13px;
+        }
+
+        .modal .cookie-site {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .modal .cookie-count {
+            flex: 0 0 auto;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .modal .cookie-forget {
+            flex: 0 0 auto;
+            border: 0;
+            border-radius: 7px;
+            padding: 6px 9px;
+            background: rgba(255, 255, 255, 0.10);
+            color: var(--text);
+            font: inherit;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .modal .cookie-forget:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.18);
+        }
+
+        .modal .cookie-forget:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        .modal .cookie-empty {
+            padding: 14px 2px;
+            color: var(--muted);
+            font-size: 13px;
         }
 
         #bookmarksbar {
@@ -2198,6 +2268,40 @@ void main() {
             try { NATIVE_POST.call(w, msg, proxySite()); } catch (e) { }
         }
 
+        // Ask the service worker a question and wait for its reply. A
+        // MessageChannel keeps the answer out of the window's message stream,
+        // where a proxied page could otherwise listen for it.
+        function askWorker(msg) {
+            return PX.ready.then(async () => {
+                let sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+                // On a first visit the worker can be active before it controls
+                // this page; talking to its registration still works.
+                if (!sw && navigator.serviceWorker) {
+                    try {
+                        const reg = await navigator.serviceWorker.getRegistration();
+                        sw = reg && reg.active;
+                    } catch (e) { }
+                }
+                if (!sw) throw new Error('The proxy is not running yet. Reload the page and try again.');
+                return await new Promise((resolve, reject) => {
+                    const ch = new MessageChannel();
+                    const timer = setTimeout(() => {
+                        try { ch.port1.close(); } catch (e) { }
+                        reject(new Error('The proxy did not answer.'));
+                    }, 5000);
+                    ch.port1.onmessage = (e) => {
+                        clearTimeout(timer);
+                        try { ch.port1.close(); } catch (e) { }
+                        resolve(e.data);
+                    };
+                    try { sw.postMessage(msg, [ch.port2]); } catch (e) {
+                        clearTimeout(timer);
+                        reject(e);
+                    }
+                });
+            });
+        }
+
         const NO_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAACVBMVEWVmqCRl5yYnqR1edwxAAAAA3RSTlMHiviNM9i0AAAA9ElEQVR42u2XMQ4DIQwEPfz/0alC47PHREJpbssTO7KBW5l41QjWFhy7VxKndkGY3RFud4T7zwl5fSaO/VTYkZ+uLffT97XM7/va7j/hAOZ+GJ6mtK9NIH4tYYPFbzudPk5L8AaypAAHYAXEmpcgN1ABCEB7oD9aB1SXa8t60KD4PwABeN4+J61UCEUJhAG2KAJzKWArnWpECECS5xiwJgDGwVFcfbwEiZ/fADEEEKEBigE0QBXgCe6A8wDtV/oPy1ePC9HMoE8GzwxkiFAC4s9ygA1JAsDHtA7Aqv1OwBLiaNS9Omw7gYsPDkdw89Hlz75XtT46qA3Em0wn6wAAAABJRU5ErkJggg==';
         const FOLDER_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAABAklEQVR4AexUyQ3CQAyc5UUJFARF8IIHh5QOoADoIBLHI7woAgqiBF4sniUJWRPIIUACZRVnY8easSfxtvDh1RAUCvxdiXbrsBttwok2xgtLfZKQdhBtw4VtmQOMWWljvC5JSgCYPoATrJ16BruUOEjCInR32teFZAjQJtBwHKw9GwVzc7E9vgPMTHen/aQQxCtLEIcet8EkODoS3V2eTxVuajigUgTMJInXme409pkr5tSQHaUJmFzHGoJC1f5LojP71ZNZ1SeGmMOSPfub2r0EOnoyK/tAB3BYAoc7wTA5EvKms0KME08shy437yOXndZXE00MwU0vjyCNvvHh9wmuAAAA//96iR2uAAAABklEQVQDAMGKAUD79gyKAAAAAElFTkSuQmCC';
         const STAR_OFF = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAD1BMVEVdZGlfY2hfY2hfY2hfY2iYMCtaAAAABXRSTlMGNoPD+sanbjoAAAB7SURBVHjanZA5DgNBDMNkkf9/c4Ake8xiiiCsDAsspPxCmy2jsxd0r6juhXarYLJRppJgJwcF30wyvoEmQQXaTxVAJUmQLCDnMTkZ5FZtbv2bLMnmn3AFPNt9eQRyzI7r4s2gTOqsA6Ktsg6JyiSDSi7UHq7mgpte8h8vMyUB8jQkgkoAAAAASUVORK5CYII=';
@@ -2331,6 +2435,11 @@ void main() {
         function createFrame() {
             const frame = document.createElement('iframe');
             frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad');
+            // The Permissions-Policy allow= above is what modern browsers use,
+            // but the legacy attributes are still needed for full-screen video
+            // in a cross-origin-style embed.
+            frame.setAttribute('allowfullscreen', '');
+            frame.setAttribute('webkitallowfullscreen', '');
             const listeners = { urlchange: [], open: [] };
             return {
                 frame,
@@ -2369,6 +2478,14 @@ void main() {
                 if (tab.muted) sendToFrame(e.source, { __px: 'mute', muted: true });
             } else if (d.__px === 'audio') {
                 setTabAudible(tab, !!d.audible);
+            } else if (d.__px === 'shortcut') {
+                const action = String(d.action || '');
+                if (action === 'newtab') createTab();
+                else if (action === 'reopen') reopenClosedTab();
+                else if (action === 'address') { urlInput.focus(); urlInput.select(); }
+                else if (action === 'reload') reloadTab(tab);
+                else if (action === 'back') goBack(tab);
+                else if (action === 'forward') goForward(tab);
             } else if (d.__px === 'open') {
                 tab.sframe.emit('open', { url: String(d.url || ''), user: !!d.user });
             }
@@ -2587,6 +2704,10 @@ void main() {
         let tabs = [];
         let activeId = null;
         let tabSeq = 0;
+        // Enough to undo the usual "oops, wrong tab" without keeping a whole
+        // history of every page in memory.
+        let closedTabs = [];
+        const CLOSED_TABS_MAX = 10;
 
         function activeTab() {
             return tabs.find(t => t.id === activeId) || null;
@@ -2646,6 +2767,7 @@ void main() {
                 hist: [],
                 histPtr: -1,
                 suppress: false,
+                soundManual: false,
             };
             tabs.push(tab);
             const animateOpen = tabs.length > 1;
@@ -2719,9 +2841,26 @@ void main() {
             setTimeout(() => removeTab(tab), ANIM + 40);
         }
 
+        function rememberClosedTab(tab) {
+            if (!tab || !/^https?:/i.test(tab.url || '')) return;
+            closedTabs.push({ url: tab.url, title: tab.title || tab.url });
+            if (closedTabs.length > CLOSED_TABS_MAX) closedTabs.shift();
+        }
+
+        function reopenClosedTab() {
+            const item = closedTabs.pop();
+            if (!item) {
+                showToast('No closed tab to reopen.');
+                return;
+            }
+            createTab({ url: item.url });
+            renderAllSettings();
+        }
+
         function removeTab(tab) {
             const idx = tabs.findIndex(t => t.id === tab.id);
             if (idx === -1) return;
+            rememberClosedTab(tab);
             if (tab.sframe && tab.sframe.dispose) tab.sframe.dispose();
             if (tab.panel) tab.panel.remove();
             tabs.splice(idx, 1);
@@ -2933,6 +3072,28 @@ void main() {
         function saveMutedSites() {
             try { localStorage.setItem('knoiren-muted-sites', JSON.stringify(mutedSites)); } catch (e) { }
         }
+
+        const START_MUTED_KEY = 'knoiren-start-muted';
+        let startMuted = false;
+        try { startMuted = localStorage.getItem(START_MUTED_KEY) === '1'; } catch (e) { }
+        function saveStartMuted() {
+            try { localStorage.setItem(START_MUTED_KEY, startMuted ? '1' : '0'); } catch (e) { }
+        }
+        function setStartMuted(on) {
+            startMuted = !!on;
+            saveStartMuted();
+            // The setting is a default for new tabs, not something that talks
+            // over a tab the user has already chosen. Tabs muted by the setting
+            // follow it back off, while a site's remembered mute stays.
+            tabs.forEach(t => {
+                if (t.soundManual) return;
+                const origin = urlOrigin(t.url);
+                if (!origin) return;
+                if (startMuted && !t.muted) setTabMuted(t, true, false);
+                else if (!startMuted && t.muted && !mutedSites[origin]) setTabMuted(t, false, false);
+            });
+            renderAllSettings();
+        }
         function urlOrigin(url) {
             if (!/^https?:/i.test(url || '')) return '';
             try { return new URL(url).origin; } catch (e) { return ''; }
@@ -2941,7 +3102,8 @@ void main() {
         // muted until it is turned back off.
         function applyRememberedMute(tab, url) {
             const origin = urlOrigin(url);
-            if (!origin || tab.muted || !mutedSites[origin]) return;
+            if (!origin || tab.muted || tab.soundManual) return;
+            if (!startMuted && !mutedSites[origin]) return;
             tab.muted = true;
             sendToFrame(tab.sframe && tab.sframe.frame.contentWindow, { __px: 'mute', muted: true });
             updateTabEl(tab);
@@ -2952,6 +3114,9 @@ void main() {
         function setTabMuted(tab, muted, remember = true) {
             tab.muted = !!muted;
             sendToFrame(tab.sframe && tab.sframe.frame.contentWindow, { __px: 'mute', muted: tab.muted });
+            // A choice made by hand outranks the start-muted default on later
+            // navigations in this tab.
+            if (remember) tab.soundManual = true;
             const origin = remember ? urlOrigin(tab.url) : '';
             if (origin) {
                 if (tab.muted) mutedSites[origin] = 1;
@@ -3579,6 +3744,234 @@ void main() {
             });
         }
 
+        // --- cookies & sessions -------------------------------------------------
+
+        function cookieSiteForHost(host, sites) {
+            host = String(host || '').toLowerCase();
+            return (sites || []).find(s => host === s.site || host.endsWith('.' + s.site)) || null;
+        }
+
+        // The jar is authoritative upstream, but the runtime also mirrors
+        // non-HttpOnly cookies into real cookies on this origin. Expire those
+        // too, so document.cookie cannot keep showing a session that was
+        // forgotten here.
+        function clearMirrorCookies(site) {
+            const prefix = site ? site + '~' : '';
+            const secure = location.protocol === 'https:' ? '; Secure' : '';
+            const parts = String(document.cookie || '').split(';');
+            for (const part of parts) {
+                const i = part.indexOf('=');
+                const name = (i < 0 ? part : part.slice(0, i)).trim();
+                if (!name) continue;
+                if (prefix ? name.indexOf(prefix) !== 0 : name.indexOf('~') < 0) continue;
+                document.cookie = name + '=; Max-Age=0; Path=/; SameSite=Lax' + secure;
+                if (secure) document.cookie = name + '=; Max-Age=0; Path=/; SameSite=None; Secure; Partitioned';
+            }
+        }
+
+        async function forgetCookies(site) {
+            const r = await askWorker({ __px: 'cookies-clear', site });
+            if (!r || !r.ok) throw new Error((r && r.error) || 'The proxy did not clear them.');
+            clearMirrorCookies(site);
+            return r;
+        }
+
+        async function openCookieManager() {
+            modalBox.innerHTML = '';
+            const h = document.createElement('h3');
+            h.textContent = 'Cookies & sessions';
+            const p = document.createElement('div');
+            p.className = 'modal-msg';
+            p.textContent = 'Cookies are kept per site in this browser. Forgetting one signs you out of it.';
+            const list = document.createElement('div');
+            list.className = 'cookie-list';
+            const actions = document.createElement('div');
+            actions.className = 'modal-actions';
+            const clear = document.createElement('button');
+            clear.type = 'button';
+            clear.className = 'btn-cancel';
+            clear.textContent = 'Clear all';
+            const done = document.createElement('button');
+            done.type = 'button';
+            done.className = 'btn-ok';
+            done.textContent = 'Done';
+            clear.disabled = true;
+            actions.append(clear, done);
+            modalBox.append(h, p, list, actions);
+            modalOverlay.classList.add('show');
+
+            const close = () => modalOverlay.classList.remove('show');
+            done.addEventListener('click', close);
+
+            const render = (sites) => {
+                list.innerHTML = '';
+                if (!sites || !sites.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'cookie-empty';
+                    empty.textContent = 'No site cookies are saved yet.';
+                    list.appendChild(empty);
+                    clear.disabled = true;
+                    return;
+                }
+                clear.disabled = false;
+                sites.forEach(s => {
+                    const row = document.createElement('div');
+                    row.className = 'cookie-row';
+                    const name = document.createElement('span');
+                    name.className = 'cookie-site';
+                    name.textContent = s.site;
+                    name.title = s.site;
+                    const count = document.createElement('span');
+                    count.className = 'cookie-count';
+                    count.textContent = s.count + (s.count === 1 ? ' cookie' : ' cookies');
+                    const forget = document.createElement('button');
+                    forget.type = 'button';
+                    forget.className = 'cookie-forget';
+                    forget.textContent = 'Forget';
+                    forget.addEventListener('click', async () => {
+                        forget.disabled = true;
+                        try {
+                            await forgetCookies(s.site);
+                            await load();
+                        } catch (err) {
+                            forget.disabled = false;
+                            showToast('Could not clear cookies: ' + ((err && err.message) || err));
+                        }
+                    });
+                    row.append(name, count, forget);
+                    list.appendChild(row);
+                });
+            };
+
+            const load = async () => {
+                list.textContent = 'Loading…';
+                try {
+                    const r = await askWorker({ __px: 'cookies-list' });
+                    if (!r || !r.ok) throw new Error((r && r.error) || 'The proxy did not answer.');
+                    render(r.sites);
+                } catch (err) {
+                    list.innerHTML = '';
+                    const empty = document.createElement('div');
+                    empty.className = 'cookie-empty';
+                    empty.textContent = (err && err.message) || String(err);
+                    list.appendChild(empty);
+                    clear.disabled = true;
+                }
+            };
+
+            clear.addEventListener('click', async () => {
+                const ok = await showConfirm('Clear all cookies?', 'This signs you out of every site saved in this browser. It cannot be undone.', 'Clear all');
+                if (!ok) { openCookieManager(); return; }
+                try {
+                    await askWorker({ __px: 'cookies-clear' });
+                    clearMirrorCookies();
+                    showToast('All site cookies cleared.');
+                    openCookieManager();
+                } catch (err) {
+                    showToast('Could not clear cookies: ' + ((err && err.message) || err));
+                    openCookieManager();
+                }
+            });
+
+            await load();
+        }
+
+        // --- new settings sections ----------------------------------------------
+
+        function buildBrowserSection(inner) {
+            inner.appendChild(settingsSection('Browser'));
+
+            RL_LIMITS.forEach(n => {
+                const row = document.createElement('div');
+                row.className = 'set-option' + (RL_MAX === n ? ' selected' : '');
+                const radio = document.createElement('span');
+                radio.className = 'set-radio';
+                const body = document.createElement('div');
+                const name = document.createElement('div');
+                name.className = 'set-name';
+                name.textContent = n + ' page loads per five minutes';
+                const desc = document.createElement('div');
+                desc.className = 'set-desc';
+                desc.textContent = n === 50
+                    ? 'The default. Only loads that reach the proxy count; Settings and internal pages do not.'
+                    : (n === 25 ? 'Stricter: useful on a shared or slow connection.' : 'Roomier: for long browsing sessions.');
+                body.append(name, desc);
+                row.append(radio, body);
+                row.addEventListener('click', () => setPageLimit(n));
+                inner.appendChild(row);
+            });
+
+            [
+                { muted: false, name: 'Sound on', desc: 'New tabs start with sound, and the speaker on a tab mutes it.' },
+                { muted: true, name: 'Start muted', desc: 'New tabs start silent. Click the speaker on a tab to turn sound on.' },
+            ].forEach(opt => {
+                const row = document.createElement('div');
+                row.className = 'set-option' + (startMuted === opt.muted ? ' selected' : '');
+                const radio = document.createElement('span');
+                radio.className = 'set-radio';
+                const body = document.createElement('div');
+                const name = document.createElement('div');
+                name.className = 'set-name';
+                name.textContent = opt.name;
+                const desc = document.createElement('div');
+                desc.className = 'set-desc';
+                desc.textContent = opt.desc;
+                body.append(name, desc);
+                row.append(radio, body);
+                row.addEventListener('click', () => setStartMuted(opt.muted));
+                inner.appendChild(row);
+            });
+
+            const reopenRow = document.createElement('div');
+            reopenRow.className = 'set-field';
+            const reopen = document.createElement('button');
+            reopen.type = 'button';
+            reopen.className = 'set-btn';
+            reopen.textContent = 'Reopen closed tab';
+            reopen.disabled = !closedTabs.length;
+            reopen.addEventListener('click', reopenClosedTab);
+            reopenRow.appendChild(reopen);
+            inner.appendChild(reopenRow);
+
+            const keys = document.createElement('div');
+            keys.className = 'set-note';
+            keys.textContent = 'Shortcuts: Ctrl/Cmd+T new tab · Ctrl/Cmd+L address bar · Ctrl/Cmd+R or F5 reload · Alt+←/→ back and forward · Ctrl/Cmd+Shift+T reopen closed tab.';
+            inner.appendChild(keys);
+        }
+
+        function buildCookiesSection(inner) {
+            inner.appendChild(settingsSection('Cookies & sessions'));
+
+            const row = document.createElement('div');
+            row.className = 'set-field';
+            const manage = document.createElement('button');
+            manage.type = 'button';
+            manage.className = 'set-btn';
+            manage.textContent = 'Manage cookies…';
+            manage.addEventListener('click', openCookieManager);
+            row.appendChild(manage);
+            inner.appendChild(row);
+
+            const note = document.createElement('div');
+            note.className = 'set-note';
+            note.textContent = 'Sites you sign into stay signed in because the proxy keeps their cookies in this browser. Clearing a site’s cookies signs you out of it. Cookie values are never shown here.';
+            inner.appendChild(note);
+        }
+
+        function buildSignInSection(inner) {
+            inner.appendChild(settingsSection('Signing in'));
+
+            const note = document.createElement('div');
+            note.className = 'set-note set-warn';
+            note.textContent = 'Some identity providers refuse to sign in through a proxy. Google’s OAuth policy bans embedded browsers that rewrite pages or read cookies, so Google can show “This browser or app may not be secure” or error 403 disallowed_useragent. That is the provider’s decision; the proxy cannot make it trust the page.';
+            inner.appendChild(note);
+
+            const tip = document.createElement('div');
+            tip.className = 'set-note';
+            tip.textContent = 'Use the site’s email/password login or an app password where offered; otherwise sign in from a normal browser. Sites that do accept the proxy stay signed in through the cookie jar.';
+            inner.appendChild(tip);
+        }
+
         function renderSettings(tab) {
             if (!tab.settingsEl) return;
             const inner = tab.settingsEl.querySelector('.set-inner');
@@ -3596,6 +3989,9 @@ void main() {
 
             buildProxySection(inner);
             buildWispSection(inner);
+            buildBrowserSection(inner);
+            buildCookiesSection(inner);
+            buildSignInSection(inner);
             buildBlankSection(inner);
             buildFaviconSection(inner);
             buildBackgroundSection(inner);
@@ -3674,6 +4070,8 @@ void main() {
             const frame = document.createElement('iframe');
             frame.className = 'webframe';
             frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; gamepad');
+            frame.setAttribute('allowfullscreen', '');
+            frame.setAttribute('webkitallowfullscreen', '');
             if (tab.pageEl) tab.pageEl.replaceWith(frame);
             else tab.panel.appendChild(frame);
             tab.pageEl = frame;
@@ -3772,11 +4170,27 @@ void main() {
            fresh budget, and refuses loads past the limit with the wait.
            It is a courtesy limit for one browser profile, not a security
            boundary: clearing site data resets it and another profile has its
-           own ledger. Internal pages, settings and history that is already in
-           the tab are free; only loads that reach the network are counted. */
+           own ledger. Internal pages and Settings are free; every navigation
+           or reload that reaches the proxy is counted. */
         const RL_KEY = 'knoiren-page-loads';
-        const RL_MAX = 120;
+        const RL_LIMIT_KEY = 'knoiren-page-limit';
+        const RL_LIMITS = [25, 50, 100];
+        const RL_DEFAULT = 50;
         const RL_WINDOW = 5 * 60 * 1000;
+        let RL_MAX = readPageLimit();
+
+        function readPageLimit() {
+            let n = RL_DEFAULT;
+            try { n = parseInt(localStorage.getItem(RL_LIMIT_KEY), 10); } catch (e) { }
+            return RL_LIMITS.indexOf(n) >= 0 ? n : RL_DEFAULT;
+        }
+
+        function setPageLimit(n) {
+            n = RL_LIMITS.indexOf(Number(n)) >= 0 ? Number(n) : RL_DEFAULT;
+            RL_MAX = n;
+            try { localStorage.setItem(RL_LIMIT_KEY, String(n)); } catch (e) { }
+            renderAllSettings();
+        }
 
         function readPageLoads() {
             let list;
@@ -4211,6 +4625,8 @@ void main() {
             const toRight = tabs.slice(idx + 1).filter(t => !t.pinned);
             const toLeft = tabs.slice(0, idx).filter(t => !t.pinned);
             showCtxMenu(x, y, [
+                { label: 'Reopen closed tab', action: reopenClosedTab, disabled: !closedTabs.length },
+                { sep: true },
                 { label: 'Duplicate', action: () => duplicateTab(tab) },
                 { label: 'Reload', action: () => reloadTab(tab), disabled: tab.histPtr < 0 },
                 { label: tab.pinned ? 'Unpin' : 'Pin', action: () => togglePin(tab) },
@@ -4775,6 +5191,8 @@ void main() {
         function renderSitePanel() {
             const tab = activeTab();
             const origin = tab ? siteOrigin(tab) : '';
+            let host = '';
+            try { host = origin ? new URL(origin).hostname : ''; } catch (e) { }
             sitePanel.innerHTML = '';
 
             const head = document.createElement('div');
@@ -4792,6 +5210,16 @@ void main() {
             row.append(label, status);
             sitePanel.appendChild(row);
 
+            const cookieRow = document.createElement('div');
+            cookieRow.className = 'site-row';
+            const cookieLabel = document.createElement('span');
+            cookieLabel.textContent = 'Cookies';
+            const cookieStatus = document.createElement('span');
+            cookieStatus.className = 'site-status';
+            cookieStatus.textContent = '—';
+            cookieRow.append(cookieLabel, cookieStatus);
+            sitePanel.appendChild(cookieRow);
+
             const reset = document.createElement('button');
             reset.className = 'site-reset';
             reset.textContent = 'Reset permission';
@@ -4801,6 +5229,43 @@ void main() {
                 renderSitePanel();
             });
             sitePanel.appendChild(reset);
+
+            const signOut = document.createElement('button');
+            signOut.className = 'site-reset';
+            signOut.textContent = 'Sign out of this site';
+            signOut.disabled = true;
+            sitePanel.appendChild(signOut);
+
+            let cookieSite = '';
+            if (origin) {
+                askWorker({ __px: 'cookies-list' }).then(r => {
+                    if (!sitePanel.classList.contains('open') || !origin) return;
+                    const match = cookieSiteForHost(host, r && r.sites);
+                    if (!match) {
+                        cookieStatus.textContent = 'None';
+                        return;
+                    }
+                    cookieSite = match.site;
+                    cookieStatus.textContent = match.count + (match.count === 1 ? ' cookie' : ' cookies');
+                    signOut.disabled = false;
+                }).catch(() => {
+                    if (sitePanel.classList.contains('open')) cookieStatus.textContent = 'Unavailable';
+                });
+            }
+
+            signOut.addEventListener('click', async () => {
+                if (!cookieSite) return;
+                signOut.disabled = true;
+                try {
+                    await forgetCookies(cookieSite);
+                    showToast('Signed out of ' + host + '.');
+                    renderSitePanel();
+                    renderAllSettings();
+                } catch (err) {
+                    showToast('Could not clear cookies: ' + ((err && err.message) || err));
+                    signOut.disabled = false;
+                }
+            });
         }
 
         function setSitePanel(open) {
@@ -4821,6 +5286,49 @@ void main() {
         document.addEventListener('click', (e) => {
             if (sitePanel.classList.contains('open') && !sitePanel.contains(e.target) && !siteBtn.contains(e.target)) {
                 setSitePanel(false);
+            }
+        });
+
+        function isTypingTarget(el) {
+            if (!el) return false;
+            const tag = (el.tagName || '').toLowerCase();
+            return tag === 'input' || tag === 'textarea' || tag === 'select' || !!el.isContentEditable;
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.defaultPrevented || e.repeat) return;
+            if (modalOverlay.classList.contains('show')) return;
+            const mod = e.ctrlKey || e.metaKey;
+            const key = (e.key || '').toLowerCase();
+            if (mod && e.shiftKey && key === 't') {
+                e.preventDefault();
+                reopenClosedTab();
+                return;
+            }
+            if (mod && !e.shiftKey && key === 't') {
+                e.preventDefault();
+                createTab();
+                return;
+            }
+            if (mod && key === 'l') {
+                e.preventDefault();
+                urlInput.focus();
+                urlInput.select();
+                return;
+            }
+            if ((mod && key === 'r') || e.key === 'F5') {
+                e.preventDefault();
+                reloadTab(activeTab());
+                return;
+            }
+            if (e.altKey && !mod && !isTypingTarget(e.target)) {
+                if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    goBack(activeTab());
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    goForward(activeTab());
+                }
             }
         });
 

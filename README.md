@@ -36,6 +36,12 @@ network that blocks a public CDN would otherwise fail at `Could not load
 libcurl.js` before the relay is ever dialled — the page renders, and nothing
 inside it loads.
 
+> **Security note:** in this static build the proxied pages and the browser UI
+> share one origin. The injected runtime separates them, but the browser does
+> not. Treat this build as a compatibility proxy, not a security boundary, and
+> do not store passwords in it. The Node build below runs the UI and the proxy
+> on separate ports for the stronger separation.
+
 <br>
 
 ### Unblocked links
@@ -173,7 +179,23 @@ curl -sL https://cdn.jsdelivr.net/gh/ltorl/knoiren-browser/index.js | PORT=9000 
 
 <br>
 
-- **Page-load limit**: 120 loads per five minutes, counted in the browser's own storage; past that a message says how long to wait
+- **Page-load limit**: 50 loads per five minutes by default, counted in the browser's own storage; Settings offers 25, 50 or 100, and a message says how long to wait when the limit is hit
+
+<br>
+
+- **Saved sessions**: cookies are kept per site in this browser; Settings → Cookies & sessions lets you sign out of one site or clear all of them
+
+<br>
+
+- **Reopen closed tab**: right-click a tab or press `Ctrl/Cmd+Shift+T`; the last ten closed tabs are remembered
+
+<br>
+
+- **Shortcuts**: `Ctrl/Cmd+T` new tab, `Ctrl/Cmd+L` address bar, `Ctrl/Cmd+R` or `F5` reload, `Alt+←/→` back and forward
+
+<br>
+
+- **Start muted**: new tabs can start silent, and each tab's speaker control still overrides it
 
 <br>
 
@@ -188,8 +210,22 @@ curl -sL https://cdn.jsdelivr.net/gh/ltorl/knoiren-browser/index.js | PORT=9000 
 - Keeps each site's **cookies** apart
 - Patches `location`, `document.domain`, `top` / `parent` so sites think they're at home
 - Mutes **audio, video, Web Audio and speech**, even inside shadow DOM and nested frames
+- Plays ordinary **HTML5 video and audio**, including fullscreen; DRM services (Netflix, Spotify, many YouTube videos) still cannot work through a proxy
+
 <br>
+
 These make it support almost all sites just like a regular browser. The only sites that it can't support are ones that specifically look for node's TLS signature which no proxy can evade.
+
+<br>
+
+### Signing in
+
+Some providers, notably Google, refuse OAuth inside an embedded or proxied
+browser. Google's policy requires a browser where the user can verify the
+connection and the page cannot inject scripts or read session cookies. That is
+a provider-side decision, so a proxy cannot make the provider trust it. Use a
+site's email/password or app-password login where offered, or sign in from a
+normal browser. Cookies a site does set are kept per site in this browser.
 
 <br>
 <br>
