@@ -173,6 +173,10 @@ curl -sL https://cdn.jsdelivr.net/gh/ltorl/knoiren-browser/index.js | PORT=9000 
 
 <br>
 
+- **Page-load limit**: 120 loads per five minutes, counted in the browser's own storage; past that a message says how long to wait
+
+<br>
+
 </td>
 <td width="50%" valign="top">
 

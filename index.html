@@ -1334,6 +1334,49 @@
         .btn-ok:hover {
             background: #5a9fe8;
         }
+        /* ---- toast ----------------------------------------------------------
+           Short messages that belong over the page rather than in a dialog:
+           the page-load limit, mostly. Never takes the pointer. */
+        #toast {
+            position: fixed;
+            left: 50%;
+            bottom: calc(18px + env(safe-area-inset-bottom));
+            transform: translate(-50%, 10px);
+            max-width: min(520px, calc(100vw - 28px));
+            padding: 12px 16px;
+            border-radius: 10px;
+            background: #3a3a3a;
+            border: 1px solid var(--brand-line);
+            color: var(--text);
+            font-size: 13px;
+            font-weight: 500;
+            line-height: 1.45;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease, transform 0.18s ease;
+            z-index: 10500;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        @media (max-width: 720px) {
+            #toast {
+                bottom: calc(12px + env(safe-area-inset-bottom));
+                padding: 10px 14px;
+                font-size: 12.5px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #toast {
+                transition: none;
+            }
+        }
+
         /* ---- Proxy bootstrap ------------------------------------------------
            Shown while the service worker starts under a proxied URL, and when
            it cannot start at all. The UI reports everything else in Settings. */
@@ -1800,6 +1843,8 @@ void main() {
     <div id="modal-overlay">
         <div class="modal" id="modal-box"></div>
     </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
 
     <div id="px-boot">
         <div class="px-card">
@@ -3720,6 +3765,71 @@ void main() {
             return sframe;
         }
 
+        /* ---- page-load rate limit -------------------------------------------
+           A runaway page, a stuck key or an impatient finger can ask the relay
+           for hundreds of documents in a minute. This keeps a sliding ledger of
+           load times in localStorage, so reloading the UI does not hand out a
+           fresh budget, and refuses loads past the limit with the wait.
+           It is a courtesy limit for one browser profile, not a security
+           boundary: clearing site data resets it and another profile has its
+           own ledger. Internal pages, settings and history that is already in
+           the tab are free; only loads that reach the network are counted. */
+        const RL_KEY = 'knoiren-page-loads';
+        const RL_MAX = 120;
+        const RL_WINDOW = 5 * 60 * 1000;
+
+        function readPageLoads() {
+            let list;
+            try { list = JSON.parse(localStorage.getItem(RL_KEY) || '[]'); } catch (e) { return []; }
+            if (!Array.isArray(list)) return [];
+            const now = Date.now();
+            return list.filter(t => typeof t === 'number' && t <= now && now - t < RL_WINDOW);
+        }
+
+        function writePageLoads(list) {
+            try { localStorage.setItem(RL_KEY, JSON.stringify(list)); } catch (e) { }
+        }
+
+        // Counts one load. Returns 0 when it may go ahead, otherwise the
+        // milliseconds until the oldest load in the window ages out.
+        function spendPageLoad() {
+            const now = Date.now();
+            const list = readPageLoads();
+            if (list.length >= RL_MAX) {
+                writePageLoads(list);
+                return Math.max(1000, list[0] + RL_WINDOW - now);
+            }
+            list.push(now);
+            writePageLoads(list);
+            return 0;
+        }
+
+        function waitWords(ms) {
+            const secs = Math.ceil(ms / 1000);
+            if (secs <= 1) return 'a second';
+            if (secs < 60) return secs + ' seconds';
+            const mins = Math.ceil(secs / 60);
+            return mins === 1 ? 'a minute' : mins + ' minutes';
+        }
+
+        let toastTimer = 0;
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 8000);
+        }
+
+        // True when this load was refused and the user has been told why.
+        function pageLoadRefused() {
+            const wait = spendPageLoad();
+            if (!wait) return false;
+            showToast('Hold on — ' + RL_MAX + ' page loads in five minutes is the limit for this browser. Try again in ' + waitWords(wait) + '.');
+            return true;
+        }
+
         async function navigateTab(tab, query) {
             const typed = String(query || '').trim();
             if (SETTINGS_RE.test(typed)) return showSettings(tab);
@@ -3731,6 +3841,7 @@ void main() {
                 showNoProxy(tab, url);
                 return;
             }
+            if (pageLoadRefused()) return;
 
             const sframe = ensureFrame(tab);
             tab.hist = tab.hist.slice(0, tab.histPtr + 1);
@@ -3787,6 +3898,7 @@ void main() {
         function goBack(tab) {
             if (!tab) return;
             if (tab.histPtr > 0) {
+                if (pageLoadRefused()) return;
                 tab.histPtr--;
                 tab.suppress = true;
                 tab.url = tab.hist[tab.histPtr];
@@ -3806,11 +3918,13 @@ void main() {
         function goForward(tab) {
             if (!tab) return;
             if (tab.histPtr === -1 && tab.hist.length > 0) {
+                if (pageLoadRefused()) return;
                 tab.histPtr = 0;
                 tab.url = tab.hist[0];
                 showFrame(tab);
                 updateMeta(tab);
             } else if (tab.histPtr < tab.hist.length - 1) {
+                if (pageLoadRefused()) return;
                 tab.histPtr++;
                 tab.suppress = true;
                 tab.url = tab.hist[tab.histPtr];
@@ -3826,7 +3940,7 @@ void main() {
             if (tab.type === 'settings') { renderSettings(tab); return; }
             if (tab.type === 'page') { pageHtml[tab.pageKey] = null; loadWebpage(tab, tab.pageKey); return; }
             if (tab.type === 'noproxy') { navigateTab(tab, tab.url); return; }
-            if (tab.histPtr >= 0 && tab.sframe) tab.sframe.go(tab.url);
+            if (tab.histPtr >= 0 && tab.sframe && !pageLoadRefused()) tab.sframe.go(tab.url);
         }
 
         function canGoBack(tab) {
