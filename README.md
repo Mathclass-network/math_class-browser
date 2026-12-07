@@ -187,7 +187,7 @@ curl -sL https://cdn.jsdelivr.net/gh/ltorl/knoiren-browser/index.js | PORT=9000 
 
 <br>
 
-- **Reopen closed tab**: right-click a tab or press `Ctrl/Cmd+Shift+T`; the last ten closed tabs are remembered
+- **Reopen closed tab**: right-click a tab or press `Ctrl/Cmd+Shift+T`; the last ten closed tabs are remembered for the current session
 
 <br>
 
